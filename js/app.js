@@ -1,9 +1,10 @@
 "use strict";
 // ================= Estado =================
 const KEY="metodo-cenas-pwa-v1";
-const BLANK={v:1,xp:0,days:[],done:{},fr:{},settings:{key:"",model:"",rate:1}};
+const BLANK={v:2,xp:0,days:[],done:{},fr:{},settings:{key:"",model:"",rate:1}};
 let S=JSON.parse(JSON.stringify(BLANK));
 try{const raw=localStorage.getItem(KEY);if(raw){const o=JSON.parse(raw);S=Object.assign(S,o);S.settings=Object.assign({},BLANK.settings,o.settings||{})}}catch(e){}
+if(S.v===1){const d={};for(const k in S.done){if(k.endsWith("-0"))d[k]=S.done[k]}S.done=d;S.v=2}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
 
 // ================= Utilidades =================
@@ -71,7 +72,8 @@ function frameHit(id,ok){
   if(ok){f.ok++;f.lvl=Math.min(5,f.lvl+1)}else{f.miss++;f.lvl=Math.max(0,f.lvl-1)}
   f.seen=today();S.fr[id]=f;
 }
-const BLOCKS=["Ouvir e ler","Imitar","Ensaio com texto","Ensaio de memória","Performance","Frases suas","Desafio da cena"];
+const BLOCKS=["Ler e ouvir","Frase a frase: papel A","Frase a frase: papel B","Ler a cena inteira","Memória: algumas palavras","Memória: só iniciais","Memória: sem texto","Sem o texto do outro","Desafio: a cena sozinho"];
+const LAST=BLOCKS.length-1;
 function current(){
   for(const s of SCENES)for(let b=0;b<BLOCKS.length;b++)if(!S.done[s.w+"-"+b])return {w:s.w,b};
   return null;
@@ -125,17 +127,26 @@ function mkFix(n){return pick(MISTAKES,n).map(([wrong,right,rule])=>({t:"fix",wr
 function mkIdea(pool,n){return weakFirst(pool).slice(0,n).map(f=>({t:"idea",fid:f.id,frame:f.m,pt:f.pt,model:plain(f.ex[0])}))}
 function mkOwn(pool,n){return weakFirst(pool).slice(0,n).map(f=>({t:"own",fid:f.id,frame:f.m,pattern:f.p,exs:f.ex.map(plain)}))}
 
+function mkExplore(pool,n){return weakFirst(pool).slice(0,n).map(f=>({t:"own",show:true,fid:f.id,frame:f.m,pattern:f.p,exs:f.ex.map(plain)}))}
+const mkRun=(role,own,other,extra)=>Object.assign({t:"run",role,own,other},extra||{});
+// Cada bloco: etapas da cena em ordem, com mini exercícios depois de cada etapa.
 function buildBlock(w,b){
-  const s=sceneOf(w),pool=framesOfWeek(w),r=roleFor(w,b);
-  switch(b){
-    case 0:return [...mkListen(s,3),...mkGap(s,2),...mkWhich(pool,2),...mkBuild(s,pool,1)];
-    case 1:return [...mkListen(s,4),...mkBuild(s,pool,2),...mkGap(s,2)];
-    case 2:return [...mkTurn(s,r,3,true),...mkGap(s,2),...mkFix(2),...mkIdea(pool,1)];
-    case 3:return [...mkTurn(s,r,4,false),...mkIdea(pool,2),...mkBuild(s,pool,1),...mkFix(1)];
-    case 4:return [...mkTurn(s,r,3,false),...mkOwn(pool,2),...mkFix(2),...mkIdea(pool,1)];
-    case 5:return [...mkOwn(pool,3),...mkIdea(pool,3),...mkWhich(pool,2)];
-    case 6:return mkTurn(s,r,999,false).map(x=>Object.assign(x,{noRetry:true}));
-  }
+  const s=sceneOf(w),pool=framesOfWeek(w),A="ALEX",B="SAM";
+  const plan=[
+    [[{t:"read"}],()=>[...mkGap(s,2),...mkWhich(pool,2),...mkExplore(pool,1)]],
+    [[mkRun(A,"full","full")],()=>[...mkBuild(s,pool,1),...mkExplore(pool,1),...mkGap(s,1)]],
+    [[mkRun(B,"full","full")],()=>[...mkFix(1),...mkExplore(pool,1),...mkWhich(pool,1)]],
+    [[mkRun(null,"full","full")],()=>[...mkWhich(pool,1),...mkOwn(pool,1),...mkFix(1)]],
+    [[mkRun(A,"some","full"),mkRun(B,"some","full")],()=>[...mkIdea(pool,1),...mkFix(1),...mkExplore(pool,1)]],
+    [[mkRun(A,"initials","full"),mkRun(B,"initials","full")],()=>[...mkIdea(pool,2),...mkExplore(pool,1)]],
+    [[mkRun(A,"none","full"),mkRun(B,"none","full")],()=>[...mkOwn(pool,1),...mkFix(1),...mkIdea(pool,1)]],
+    [[mkRun(A,"none","none"),mkRun(B,"none","none")],()=>[...mkIdea(pool,1),...mkExplore(pool,1),...mkFix(1)]],
+    [[mkRun(null,"none","none",{noRetry:true})],()=>[]]
+  ][b];
+  const [main,minis]=plan;const m=shuffle(minis());
+  const per=Math.ceil(m.length/main.length);const out=[];
+  main.forEach((x,i)=>{out.push(x,...m.slice(i*per,(i+1)*per))});
+  return out;
 }
 // Mantém a ordem das falas na cena; mistura o resto.
 function arrange(items){
@@ -149,11 +160,11 @@ function arrange(items){
 
 // ================= Lição =================
 let L=null;
-const KIND={listen:"Ouça e repita",gap:"Complete a fala",which:"Qual molde completa?",build:"Monte a frase",turn:"Sua vez na cena",fix:"Corrija a frase",idea:"Diga em inglês",own:"Crie uma frase sua"};
+const KIND={read:"Ler e ouvir",run:"Cena",listen:"Ouça e repita",gap:"Complete a fala",which:"Qual molde completa?",build:"Monte a frase",turn:"Sua vez na cena",fix:"Corrija a frase",idea:"Diga em inglês",own:"Crie uma frase sua"};
 const SPOKEN=new Set(["listen","turn","fix","idea","own"]);
 
 function startBlock(w,b){
-  const items=b===6?buildBlock(w,b):arrange(buildBlock(w,b));
+  const items=buildBlock(w,b);
   openLesson({kind:"block",w,b,title:`Semana ${w} · ${BLOCKS[b]}`,items});
 }
 async function startPractice(){
@@ -186,6 +197,8 @@ function renderItem(){
   let it=L.items[L.i];
   if(L.noSpeak&&SPOKEN.has(it.t)&&!["idea","own","fix"].includes(it.t)){L.items.splice(L.i,1);L.total--;return renderItem()}
   L.answer="";L.state="ask";L.sel=null;L.built=[];
+  if(it.t==="read")return renderRead(it);
+  if(it.t==="run")return renderRun(it);
   const B=$("l-body");let h=`<div class="l-kind">${KIND[it.t]}</div>`;
   if(it.t==="listen"){
     h+=`<p class="l-q">Repita a fala em voz alta</p><div class="bubble"><button class="play" data-say="raw">${ICON.play}</button><button class="play slow" data-say="slow" aria-label="Ouvir devagar">lento</button><div><span class="who">${esc(it.who)}</span>${fmt(it.raw)}</div></div>`+speakUI();
@@ -202,7 +215,7 @@ function renderItem(){
   }else if(it.t==="idea"){
     h+=`<p class="l-q">Diga em inglês</p><div class="bubble"><div>${esc(it.pt)}</div></div><p class="muted small">Tente usar: <b>${esc(it.frame)}</b></p>`+speakUI();
   }else if(it.t==="own"){
-    h+=`<p class="l-q">Crie uma frase sua com o molde</p><div class="bubble"><div><b>${esc(it.frame)}</b><div class="muted small">${esc(it.pattern)}</div></div></div><p class="muted small">Fale de qualquer assunto, menos do seu dia a dia.</p>`+speakUI();
+    h+=`<p class="l-q">${it.show?"Explore o molde":"Crie uma frase sua com o molde"}</p><div class="bubble"><div><b>${esc(it.frame)}</b><div class="muted small">${esc(it.pattern)}</div></div></div>${it.show?`<p class="small"><b>Outros exemplos</b></p><ul class="exl">${it.exs.map(e=>`<li><button class="say" data-t="${esc(e)}" aria-label="Ouvir">${ICON.spk}</button> ${esc(e)}</li>`).join("")}</ul><p class="muted small">Agora escreva ou diga a sua versão, sobre outro assunto.</p>`:`<p class="muted small">Fale de qualquer assunto, menos do seu dia a dia.</p>`}`+speakUI();
   }
   B.innerHTML=h;B.scrollTop=0;
   footAsk();
@@ -295,7 +308,7 @@ function finishLesson(){
   if(L.kind==="block")S.done[L.w+"-"+L.b]=today();else S.practiceDay=today();
   addDay();S.xp+=L.xp;save();
   $("l-bar").style.width="100%";
-  $("l-body").innerHTML=`<div class="done-screen"><div class="big">${ICON.star.replace("<svg",'<svg style="width:72px;height:72px;fill:var(--mark);stroke:var(--brand)"')}</div><h1>${L.kind==="block"&&L.b===6?"Cena dominada!":"Bloco completo!"}</h1><p class="muted">${esc(L.title)}</p><div class="done-grid"><div><b>+${L.xp}</b><small>XP</small></div><div><b>${acc}%</b><small>de primeira</small></div><div><b>${streak()}</b><small>${streak()===1?"dia seguido":"dias seguidos"}</small></div></div></div>`;
+  $("l-body").innerHTML=`<div class="done-screen"><div class="big">${ICON.star.replace("<svg",'<svg style="width:72px;height:72px;fill:var(--mark);stroke:var(--brand)"')}</div><h1>${L.kind==="block"&&L.b===LAST?"Cena dominada!":"Bloco completo!"}</h1><p class="muted">${esc(L.title)}</p><div class="done-grid"><div><b>+${L.xp}</b><small>XP</small></div><div><b>${acc}%</b><small>de primeira</small></div><div><b>${streak()}</b><small>${streak()===1?"dia seguido":"dias seguidos"}</small></div></div></div>`;
   $("l-foot").className="l-foot";
   $("l-foot").innerHTML=`<button class="btn big" id="l-end">Continuar</button>`;
   L.state="end";
@@ -362,11 +375,11 @@ function renderTrail(){
   const pct=Math.min(1,dt);const C=2*Math.PI*19;
   $("goal").innerHTML=`<svg class="ring" viewBox="0 0 46 46"><circle cx="23" cy="23" r="19" stroke="var(--line)" stroke-width="6"/><circle cx="23" cy="23" r="19" stroke="var(--ok)" stroke-width="6" stroke-dasharray="${C*pct} ${C}" transform="rotate(-90 23 23)"/></svg><div><b>${dt?"Meta de hoje cumprida":"Meta de hoje: 1 bloco"}</b><span class="muted small">${dt?`${dt} bloco${dt>1?"s":""} hoje · ${streak()} dia${streak()===1?"":"s"} seguido${streak()===1?"":"s"}`:"Produzir todo dia é o que importa."}</span></div>`;
   $("trail").innerHTML=SCENES.map(s=>{
-    const offs=[0,60,90,60,0,-60,-90];
+    const offs=BLOCKS.map((_,i)=>Math.round(80*Math.sin(i*Math.PI/3)));
     return `<div class="unit"><div class="unit-h"><small>Semana ${s.w}</small><b>${esc(s.title)}</b></div><div class="nodes">${BLOCKS.map((name,b)=>{
       const done=!!S.done[s.w+"-"+b],isCur=cur&&cur.w===s.w&&cur.b===b;
       const locked=!done&&!isCur;
-      const icon=b===6?ICON.crown:done?ICON.check:locked?ICON.lock:ICON.star;
+      const icon=b===LAST?ICON.crown:done?ICON.check:locked?ICON.lock:ICON.star;
       return `<button class="node ${done?"done":isCur?"cur":"lock"}" data-w="${s.w}" data-b="${b}" style="transform:translateX(${offs[b]}px)" ${locked?'aria-disabled="true"':""}>${isCur?'<em class="go">COMEÇAR</em>':""}<div class="c">${icon}</div><span>${name}</span></button>`;
     }).join("")}</div></div>`;
   }).join("")+(cur?"":`<div class="box"><h2>Você completou todas as cenas!</h2><p class="muted">Novas cenas chegam nas próximas atualizações. Enquanto isso, use "Praticar pontos fracos".</p></div>`);
@@ -433,7 +446,7 @@ $("fr-list").addEventListener("click",e=>{const b=e.target.closest(".say");if(b)
 // ================= Ajustes =================
 function renderSettings(){
   $("set-key").value=S.settings.key||"";$("set-model").value=S.settings.model||"";
-  $("set-rate").value=S.settings.rate||1;$("set-rate-v").textContent=(+S.settings.rate||1).toFixed(1);
+  $("set-rate").value=S.settings.rate||1;$("set-auto").checked=S.settings.autoListen!==false;$("set-rate-v").textContent=(+S.settings.rate||1).toFixed(1);
 }
 $("set-save").onclick=()=>{S.settings.key=$("set-key").value.trim();S.settings.model=$("set-model").value.trim();save();$("set-msg").textContent=S.settings.key?"Salvo. A correção com IA está ligada.":"Salvo. Sem chave, os exercícios livres são autoavaliados.";renderTrail()};
 $("set-test").onclick=async()=>{
@@ -444,6 +457,7 @@ $("set-test").onclick=async()=>{
   catch(e){$("set-msg").textContent=e.message}
 };
 $("set-rate").oninput=e=>{S.settings.rate=+e.target.value;Speech.rate=S.settings.rate;$("set-rate-v").textContent=S.settings.rate.toFixed(1);save()};
+$("set-auto").onchange=e=>{S.settings.autoListen=e.target.checked;save()};
 $("set-voice").onclick=()=>Speech.speakSeq([{who:"ALEX",text:"Hi, I'm Alex. Fourth floor, accounting."},{who:"SAM",text:"Sam. Seventh floor. I just started last week."},{who:"CARLOS",text:"Let me guess. The machine?"}]);
 $("set-mic").onclick=()=>{
   if(!Speech.canListen){$("set-mic-msg").textContent="Este navegador não tem reconhecimento de fala. Use o Chrome no Android, ou o microfone do teclado.";return}
@@ -452,7 +466,7 @@ $("set-mic").onclick=()=>{
 };
 $("set-export").onclick=()=>{const o=JSON.parse(JSON.stringify(S));o.settings.key="";$("set-backup").value=btoa(unescape(encodeURIComponent(JSON.stringify(o))));$("set-backup").select();$("set-bk-msg").textContent="Código gerado. Copie e guarde (ele não inclui a chave do Gemini).";try{navigator.clipboard.writeText($("set-backup").value).then(()=>$("set-bk-msg").textContent="Código copiado. Guarde em um lugar seguro.")}catch(e){}};
 $("set-import").onclick=()=>{
-  try{const o=JSON.parse(decodeURIComponent(escape(atob($("set-backup").value.trim()))));if(!o||o.v!==1)throw 0;
+  try{const o=JSON.parse(decodeURIComponent(escape(atob($("set-backup").value.trim()))));if(!o||!o.v)throw 0;
     ask("Importar este backup? O progresso atual deste aparelho será substituído.",()=>{const key=S.settings.key;S=Object.assign(JSON.parse(JSON.stringify(BLANK)),o);S.settings=Object.assign({},BLANK.settings,o.settings||{},{key});save();renderAll();$("set-bk-msg").textContent="Backup importado."})}
   catch(e){$("set-bk-msg").textContent="Código inválido."}
 };

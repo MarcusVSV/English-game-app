@@ -31,7 +31,10 @@ const Speech={
       const v=this.voiceFor(who);
       if(v){u.voice=v;u.lang=v.lang}else u.lang="en-US";
       u.pitch=this.pitch[who]||1;u.rate=this.rate;
-      u.onend=u.onerror=()=>res();
+      let done=false;const fin=()=>{if(!done){done=true;clearTimeout(t);res()}};
+      // Alguns aparelhos não avisam o fim da fala: limite de segurança pelo tamanho do texto.
+      const t=setTimeout(fin,(1500+text.length*95)/this.rate);
+      u.onend=u.onerror=fin;
       speechSynthesis.speak(u);
     });
   },
