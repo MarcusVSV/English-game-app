@@ -55,8 +55,8 @@ const Speech={
       const R=window.SpeechRecognition||window.webkitSpeechRecognition;
       if(!R)return rej({code:"unsupported"});
       this.stop();
-      let acc="",cur="",stopped=false,err=null,r=null,done=false;
-      const finish=()=>{if(done)return;done=true;this.rec=null;const t=(acc+" "+cur).trim();if(err&&!t)rej({code:err});else res(t)};
+      let acc="",cur="",stopped=false,err=null,r=null,done=false,discard=false;
+      const finish=()=>{if(done)return;done=true;this.rec=null;if(discard)return res(null);const t=(acc+" "+cur).trim();if(err&&!t)rej({code:err});else res(t)};
       const startOne=()=>{
         r=new R();r.lang="en-US";r.interimResults=true;r.continuous=false;r.maxAlternatives=1;
         r.onresult=e=>{
@@ -74,10 +74,12 @@ const Speech={
         };
         r.start();
       };
-      this.rec={stop:()=>{stopped=true;try{r&&r.stop()}catch(e){finish()}}};
+      this.rec={stop:()=>{stopped=true;try{r&&r.stop()}catch(e){finish()}},abort:()=>{discard=true;stopped=true;try{r&&r.abort()}catch(e){}finish()}};
       try{startOne()}catch(e){this.rec=null;rej({code:"start"})}
     });
   },
   stopListen(){try{this.rec&&this.rec.stop()}catch(e){}},
+  // Descarta o que foi dito (a promessa de listen resolve com null).
+  abortListen(){try{this.rec&&this.rec.abort()}catch(e){}this.rec=null},
   get manual(){return (typeof S!=="undefined")&&S.settings.micMode!=="auto"}
 };

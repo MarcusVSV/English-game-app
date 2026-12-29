@@ -1,7 +1,7 @@
 "use strict";
 // ================= Estado =================
 const KEY="metodo-cenas-pwa-v1";
-const APP_VERSION="4";
+const APP_VERSION="5";
 const BLANK={v:2,xp:0,days:[],done:{},fr:{},settings:{key:"",model:"",rate:1}};
 let S=JSON.parse(JSON.stringify(BLANK));
 try{const raw=localStorage.getItem(KEY);if(raw){const o=JSON.parse(raw);S=Object.assign(S,o);S.settings=Object.assign({},BLANK.settings,o.settings||{})}}catch(e){}
@@ -225,7 +225,7 @@ function renderItem(){
 }
 function speakUI(){
   const can=Speech.canListen;
-  return `<div class="ans">${can?`<div class="mic"><button class="micb" id="micb" aria-label="Falar">${ICON.mic}</button><small id="micmsg">Toque e fale em inglês</small><div class="heard" id="heard"></div></div>`:`<p class="muted small">Este navegador não reconhece fala. Use o microfone do teclado no campo abaixo.</p>`}
+  return `<div class="ans">${can?`<div class="microw"><button class="micb" id="micb" aria-label="Falar">${ICON.mic}</button><div class="mtext"><small id="micmsg">Toque e fale em inglês</small><div class="heard" id="heard"></div></div><button class="btn ghost clr" id="clr" aria-label="Apagar o que foi dito">Apagar</button></div>`:`<p class="muted small">Este navegador não reconhece fala. Use o microfone do teclado no campo abaixo.</p>`}
   <textarea class="typed" id="typed" rows="2" placeholder="${can?"Ou digite aqui (ou use o microfone do teclado)":"Toque aqui e use o microfone do teclado"}" aria-label="Sua resposta"></textarea></div>`;
 }
 function footAsk(){
@@ -363,19 +363,29 @@ $("lesson").addEventListener("click",e=>{
     $("slots").innerHTML=L.built.map(k=>`<button class="word" data-k="${k}">${esc(it.bank[k].w)}</button>`).join("");
     setAnswer(L.built.length===it.toks.length?"x":"");return;
   }
+  if(t.id==="clr"){
+    const was=!!Speech.rec;Speech.abortListen();
+    $("heard").textContent="";const ty=$("typed");if(ty)ty.value="";setAnswer("");
+    const mb=$("micb");if(mb)mb.classList.remove("rec");
+    if(was&&mb)return micListen(mb,it);
+    if($("micmsg"))$("micmsg").textContent="Apagado. Toque e fale de novo.";return;
+  }
   if(t.id==="micb"){
     if(Speech.rec){Speech.stopListen();return}
+    return micListen(t,it);
+  }
+});
+function micListen(t,it){
     t.classList.add("rec");$("micmsg").textContent=Speech.manual?"Gravando… fale com calma e toque para terminar":"Ouvindo… toque para parar";$("heard").textContent="";
     Speech.listen(p=>{$("heard").textContent=p},Speech.manual).then(txt=>{
-      if(!L||L.items[L.i]!==it)return;
+      if(txt===null||!L||L.items[L.i]!==it)return;
       t.classList.remove("rec");$("micmsg").textContent=txt?"Toque para falar de novo":"Não ouvi nada. Toque e fale de novo.";
-      $("typed").value=txt;$("heard").textContent="";setAnswer(txt);
+      $("typed").value=txt;setAnswer(txt);
     }).catch(err=>{
       t.classList.remove("rec");
       $("micmsg").textContent=err.code==="not-allowed"||err.code==="service-not-allowed"?"Microfone bloqueado. Permita nas configurações do Chrome ou use o teclado.":err.code==="network"?"Sem conexão para reconhecer a fala. Use o teclado.":"Não deu para ouvir. Tente de novo ou digite.";
     });
-  }
-});
+}
 $("lesson").addEventListener("input",e=>{if(e.target.id==="typed"&&L)setAnswer(e.target.value)});
 $("lesson").addEventListener("keydown",e=>{if(e.target.id==="typed"&&e.key==="Enter"&&!e.shiftKey){e.preventDefault();if(L.state==="ask"&&L.answer.trim())check();else if(L.state==="res")next()}});
 

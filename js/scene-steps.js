@@ -94,7 +94,7 @@ function runFoot(it,st){
     F.innerHTML=`<div class="row" style="justify-content:space-between">${n}<span class="muted small">${esc(who)} está falando…</span></div><div class="row"><button class="btn ghost" id="r-replay" style="flex:1">Repetir áudio</button><button class="btn ghost" id="r-skipo" style="flex:1">Pular</button></div>`;
   }else if(st==="ask"){
     F.innerHTML=`<div class="row" style="justify-content:space-between">${n}${it.own!=="full"?'<button class="linkish" id="r-peek">Espiar a fala</button>':""}</div>
-    ${Speech.canListen?`<div class="mic" style="margin:4px 0"><button class="micb" id="r-mic" aria-label="Falar">${ICON.mic}</button><small id="r-msg">Toque e diga a sua fala</small><div class="heard" id="r-heard"></div></div>`:""}
+    ${Speech.canListen?`<div class="microw"><button class="micb" id="r-mic" aria-label="Falar">${ICON.mic}</button><div class="mtext"><small id="r-msg">Toque e diga a sua fala</small><div class="heard" id="r-heard"></div></div><button class="btn ghost clr" id="r-clear" aria-label="Apagar o que foi dito">Apagar</button></div>`:""}
     <div class="row"><input id="r-typed" type="text" placeholder="${Speech.canListen?"Ou digite / use o microfone do teclado":"Use o microfone do teclado"}" aria-label="Sua fala" style="flex:1"><button class="btn" id="r-send">OK</button></div>
     <div style="text-align:center"><button class="linkish" id="r-skip">Pular esta fala</button></div>`;
   }else if(st==="bad"){
@@ -111,8 +111,8 @@ function runListen(it){
   const R=it._r,tok=R.tok,b=$("r-mic");if(!b)return;
   if(Speech.rec){Speech.stopListen();return}
   b.classList.add("rec");$("r-msg").textContent=Speech.manual?"Gravando… fale com calma e toque para terminar":"Ouvindo… toque para parar";
-  Speech.listen(p=>{const h=$("r-heard");if(h)h.textContent=p},Speech.manual).then(txt=>{
-    if(!alive(it,tok))return;
+  Speech.listen(p=>{const h=$("r-heard");if(h)h.textContent=p;keepInView(it)},Speech.manual).then(txt=>{
+    if(txt===null||!alive(it,tok))return;
     const bb=$("r-mic");bb&&bb.classList.remove("rec");
     if(!txt){$("r-msg").textContent="Não ouvi nada. Toque e fale de novo.";return}
     runGrade(it,txt);
@@ -174,6 +174,13 @@ $("lesson").addEventListener("click",e=>{
   if(it.t!=="run")return;
   const R=it._r;
   if(b.id==="r-mic"){R.started=true;return runListen(it)}
+  if(b.id==="r-clear"){
+    const was=!!Speech.rec;Speech.abortListen();
+    const h=$("r-heard");if(h)h.textContent="";const ty=$("r-typed");if(ty)ty.value="";
+    const mb=$("r-mic");if(mb)mb.classList.remove("rec");
+    if(was)return runListen(it);
+    const m=$("r-msg");if(m)m.textContent="Apagado. Toque e fale de novo.";return;
+  }
   if(b.id==="r-send"){const v=$("r-typed").value.trim();if(v){Speech.stopListen();runGrade(it,v)}return}
   if(b.id==="r-peek"){const el=document.querySelector(`#rl-${R.i} .tx`);if(el)el.innerHTML=fmt(it.lines[R.i][1]);return}
   if(b.id==="r-skip"){Speech.stopListen();R.log[R.i]={expected:plain(it.lines[R.i][1]),said:"",score:0};const el=$("rl-"+R.i);if(el){el.classList.add("skip");el.querySelector(".tx").innerHTML=fmt(it.lines[R.i][1])}R.started=true;return runNext(it)}

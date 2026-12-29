@@ -123,7 +123,13 @@ input[type=range]{width:100%;accent-color:var(--brand)}
 .micb.rec{background:var(--bad);color:#fff;box-shadow:0 5px 0 light-dark(#7d1810,#b55246);animation:pulse 1.2s infinite}
 @keyframes pulse{50%{transform:scale(1.06)}}
 .mic small{color:var(--mute);font-size:13.5px;text-align:center}
-.heard{font-size:17px;min-height:26px;color:var(--ink);text-align:center}
+.heard{font-size:16px;color:var(--ink);max-height:4.6em;overflow-y:auto;line-height:1.45}
+.microw{display:flex;align-items:center;gap:12px;margin:8px 0}
+.microw .micb{width:64px;height:64px;flex:none}
+.microw .micb svg{width:28px;height:28px}
+.mtext{flex:1;min-height:44px}
+.mtext small{display:block;color:var(--mute);font-size:13.5px}
+.clr{flex:none;min-height:44px;padding:8px 12px;font-size:14px}
 .typed{margin-top:8px}
 .hint{font-size:15px;color:var(--mute);letter-spacing:.5px}
 .l-foot{padding:14px 18px calc(14px + env(safe-area-inset-bottom));border-top:1px solid var(--line);max-width:680px;width:100%;margin:0 auto}
