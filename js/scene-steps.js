@@ -110,8 +110,8 @@ function keepInView(it){const c=$("rl-"+it._r.i);c&&requestAnimationFrame(()=>c.
 function runListen(it){
   const R=it._r,tok=R.tok,b=$("r-mic");if(!b)return;
   if(Speech.rec){Speech.stopListen();return}
-  b.classList.add("rec");$("r-msg").textContent="Ouvindo… toque para parar";
-  Speech.listen(p=>{const h=$("r-heard");if(h)h.textContent=p}).then(txt=>{
+  b.classList.add("rec");$("r-msg").textContent=Speech.manual?"Gravando… fale com calma e toque para terminar":"Ouvindo… toque para parar";
+  Speech.listen(p=>{const h=$("r-heard");if(h)h.textContent=p},Speech.manual).then(txt=>{
     if(!alive(it,tok))return;
     const bb=$("r-mic");bb&&bb.classList.remove("rec");
     if(!txt){$("r-msg").textContent="Não ouvi nada. Toque e fale de novo.";return}

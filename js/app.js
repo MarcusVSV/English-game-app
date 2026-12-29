@@ -348,8 +348,8 @@ $("lesson").addEventListener("click",e=>{
   }
   if(t.id==="micb"){
     if(Speech.rec){Speech.stopListen();return}
-    t.classList.add("rec");$("micmsg").textContent="Ouvindo… toque para parar";$("heard").textContent="";
-    Speech.listen(p=>{$("heard").textContent=p}).then(txt=>{
+    t.classList.add("rec");$("micmsg").textContent=Speech.manual?"Gravando… fale com calma e toque para terminar":"Ouvindo… toque para parar";$("heard").textContent="";
+    Speech.listen(p=>{$("heard").textContent=p},Speech.manual).then(txt=>{
       if(!L||L.items[L.i]!==it)return;
       t.classList.remove("rec");$("micmsg").textContent=txt?"Toque para falar de novo":"Não ouvi nada. Toque e fale de novo.";
       $("typed").value=txt;$("heard").textContent="";setAnswer(txt);
@@ -446,7 +446,7 @@ $("fr-list").addEventListener("click",e=>{const b=e.target.closest(".say");if(b)
 // ================= Ajustes =================
 function renderSettings(){
   $("set-key").value=S.settings.key||"";$("set-model").value=S.settings.model||"";
-  $("set-rate").value=S.settings.rate||1;$("set-auto").checked=S.settings.autoListen!==false;$("set-rate-v").textContent=(+S.settings.rate||1).toFixed(1);
+  $("set-rate").value=S.settings.rate||1;$("set-auto").checked=S.settings.autoListen!==false;$("set-micauto").checked=S.settings.micMode==="auto";$("set-rate-v").textContent=(+S.settings.rate||1).toFixed(1);
 }
 $("set-save").onclick=()=>{S.settings.key=$("set-key").value.trim();S.settings.model=$("set-model").value.trim();save();$("set-msg").textContent=S.settings.key?"Salvo. A correção com IA está ligada.":"Salvo. Sem chave, os exercícios livres são autoavaliados.";renderTrail()};
 $("set-test").onclick=async()=>{
@@ -459,10 +459,12 @@ $("set-test").onclick=async()=>{
 $("set-rate").oninput=e=>{S.settings.rate=+e.target.value;Speech.rate=S.settings.rate;$("set-rate-v").textContent=S.settings.rate.toFixed(1);save()};
 $("set-auto").onchange=e=>{S.settings.autoListen=e.target.checked;save()};
 $("set-voice").onclick=()=>Speech.speakSeq([{who:"ALEX",text:"Hi, I'm Alex. Fourth floor, accounting."},{who:"SAM",text:"Sam. Seventh floor. I just started last week."},{who:"CARLOS",text:"Let me guess. The machine?"}]);
+$("set-micauto").onchange=e=>{S.settings.micMode=e.target.checked?"auto":"manual";save()};
 $("set-mic").onclick=()=>{
+  if(Speech.rec){Speech.stopListen();return}
   if(!Speech.canListen){$("set-mic-msg").textContent="Este navegador não tem reconhecimento de fala. Use o Chrome no Android, ou o microfone do teclado.";return}
-  $("set-mic-msg").textContent="Ouvindo… diga uma frase em inglês.";
-  Speech.listen(p=>$("set-mic-msg").textContent="Ouvindo: "+p).then(t=>$("set-mic-msg").textContent=t?"Entendi: "+t:"Não ouvi nada.").catch(e=>$("set-mic-msg").textContent=e.code==="not-allowed"?"Microfone bloqueado. Permita nas configurações do site no Chrome.":"Erro: "+e.code);
+  $("set-mic-msg").textContent=Speech.manual?"Gravando… diga uma frase e toque em Testar microfone de novo para terminar.":"Ouvindo… diga uma frase em inglês.";
+  Speech.listen(p=>$("set-mic-msg").textContent="Ouvindo: "+p,Speech.manual).then(t=>$("set-mic-msg").textContent=t?"Entendi: "+t:"Não ouvi nada.").catch(e=>$("set-mic-msg").textContent=e.code==="not-allowed"?"Microfone bloqueado. Permita nas configurações do site no Chrome.":"Erro: "+e.code);
 };
 $("set-export").onclick=()=>{const o=JSON.parse(JSON.stringify(S));o.settings.key="";$("set-backup").value=btoa(unescape(encodeURIComponent(JSON.stringify(o))));$("set-backup").select();$("set-bk-msg").textContent="Código gerado. Copie e guarde (ele não inclui a chave do Gemini).";try{navigator.clipboard.writeText($("set-backup").value).then(()=>$("set-bk-msg").textContent="Código copiado. Guarde em um lugar seguro.")}catch(e){}};
 $("set-import").onclick=()=>{

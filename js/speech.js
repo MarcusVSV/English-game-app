@@ -49,28 +49,35 @@ const Speech={
   },
   stop(){this._seq=(this._seq||0)+1;if(this.canSpeak)speechSynthesis.cancel()},
   // Ouve uma resposta em inglês. Resolve com o texto final.
-  listen(onPartial){
+  // manual=true: continua ouvindo (mesmo com pausas) até stopListen().
+  listen(onPartial,manual){
     return new Promise((res,rej)=>{
       const R=window.SpeechRecognition||window.webkitSpeechRecognition;
       if(!R)return rej({code:"unsupported"});
       this.stop();
-      const r=new R();
-      r.lang="en-US";r.interimResults=true;r.maxAlternatives=1;r.continuous=false;
-      let final="",last="";
-      r.onresult=e=>{
-        let interim="";
-        for(let i=e.resultIndex;i<e.results.length;i++){
-          const t=e.results[i][0].transcript;
-          if(e.results[i].isFinal)final+=t;else interim+=t;
-        }
-        last=(final+" "+interim).trim();
-        onPartial&&onPartial(last);
+      let acc="",cur="",stopped=false,err=null,r=null,done=false;
+      const finish=()=>{if(done)return;done=true;this.rec=null;const t=(acc+" "+cur).trim();if(err&&!t)rej({code:err});else res(t)};
+      const startOne=()=>{
+        r=new R();r.lang="en-US";r.interimResults=true;r.continuous=false;r.maxAlternatives=1;
+        r.onresult=e=>{
+          let fin="",interim="";
+          for(let i=0;i<e.results.length;i++){const t=e.results[i][0].transcript;if(e.results[i].isFinal)fin+=t;else interim+=t}
+          cur=(fin+" "+interim).trim();
+          onPartial&&onPartial((acc+" "+cur).trim());
+        };
+        r.onerror=e=>{if(e.error==="no-speech"||e.error==="aborted")return;err=e.error;stopped=true};
+        r.onend=()=>{
+          acc=(acc+" "+cur).trim();cur="";
+          // No modo manual, o navegador encerra sozinho depois de um silêncio: reabre até a pessoa tocar para parar.
+          if(manual&&!stopped)setTimeout(()=>{if(stopped)return finish();try{startOne()}catch(e){finish()}},120);
+          else finish();
+        };
+        r.start();
       };
-      r.onerror=e=>{this.rec=null;if(e.error==="no-speech"||e.error==="aborted")res(last);else rej({code:e.error})};
-      r.onend=()=>{this.rec=null;res((final||last).trim())};
-      this.rec=r;
-      try{r.start()}catch(e){rej({code:"start"})}
+      this.rec={stop:()=>{stopped=true;try{r&&r.stop()}catch(e){finish()}}};
+      try{startOne()}catch(e){this.rec=null;rej({code:"start"})}
     });
   },
-  stopListen(){try{this.rec&&this.rec.stop()}catch(e){}}
+  stopListen(){try{this.rec&&this.rec.stop()}catch(e){}},
+  get manual(){return (typeof S!=="undefined")&&S.settings.micMode!=="auto"}
 };
