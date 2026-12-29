@@ -37,6 +37,27 @@ Reply ONLY with JSON:
 {"ok":true|false,"corrected":"the learner's sentence with only the necessary fixes","natural":"how a native speaker would casually say the same idea","tips":["max 2 very short tips in simple English, each naming the mistake and the rule"],"usedFrame":true|false}`;
     return this.ask(p);
   },
+  // Explica a diferença entre o que a pessoa disse e a frase esperada.
+  explain({task,expected,said}){
+    const p=`You are a friendly English teacher for a Brazilian adult learner. The learner SPOKE an answer that was transcribed by speech recognition: ignore capitalization, punctuation and obvious transcription glitches (homophones, numbers written as digits).
+Task: ${task}
+Expected sentence: "${expected}"
+Learner said: "${said}"
+
+Point out only real differences that matter for grammar, meaning or naturalness (missing or wrong words, wrong verb forms, wrong word order). If the learner's version is a correct and natural alternative, say so.
+Reply ONLY with JSON: {"ok":true|false,"notes":["max 2 very short notes in simple English, each naming what changed and why it matters"],"alternativeOk":true|false}`;
+    return this.ask(p);
+  },
+  // Revisa de uma vez as falas de uma etapa da cena.
+  reviewRun(items){
+    const list=items.map((x,i)=>`${i+1}. expected: "${x.expected}" | said: "${x.said||"(skipped)"}"`).join("\n");
+    const p=`You are a friendly English teacher for a Brazilian adult learner practicing a dialogue from memory. Each line below shows the original line and what the learner SAID (speech recognition transcript: ignore capitalization, punctuation and obvious transcription glitches).
+${list}
+
+For each line with a real difference (grammar, missing or wrong words, word order, wrong form), write one short note in simple English naming what changed and the rule. Skip lines that are correct or only differ by transcription noise. Then write one short overall tip.
+Reply ONLY with JSON: {"lines":[{"n":line number,"note":"..."}],"tip":"..."}`;
+    return this.ask(p);
+  },
   // Gera exercícios novos para os moldes mais fracos.
   generate(frames,n=6){
     const list=frames.map(f=>`- id ${f.id}: "${f.m}" (${f.p})`).join("\n");

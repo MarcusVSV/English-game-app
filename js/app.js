@@ -1,6 +1,7 @@
 "use strict";
 // ================= Estado =================
 const KEY="metodo-cenas-pwa-v1";
+const APP_VERSION="4";
 const BLANK={v:2,xp:0,days:[],done:{},fr:{},settings:{key:"",model:"",rate:1}};
 let S=JSON.parse(JSON.stringify(BLANK));
 try{const raw=localStorage.getItem(KEY);if(raw){const o=JSON.parse(raw);S=Object.assign(S,o);S.settings=Object.assign({},BLANK.settings,o.settings||{})}}catch(e){}
@@ -243,7 +244,21 @@ async function check(){
   if(it.t==="listen"||it.t==="turn"||it.t==="fix"){
     const exp=it.t==="listen"?it.raw:it.t==="turn"?it.me[1]:it.right;
     const r=compare(exp,a);const th=it.t==="turn"?0.75:0.8;
-    return result(r.score>=th,{answer:diffHtml(exp,r),score:r.score,said:a,override:true,rule:it.rule,say:plain(exp),who:it.t==="turn"?it.role:"ALEX"});
+    let ok=r.score>=th,notes=null,aiErr=null;
+    // Corrigir a frase: precisa ficar mais perto da versão certa do que da errada.
+    if(it.t==="fix")ok=r.score>=0.85&&r.score>compare(it.wrong,a).score;
+    if(AI.on&&r.score<0.999&&a.trim()){
+      L.state="wait";$("l-foot").innerHTML=`<p><span class="spin"></span>Corrigindo…</p>`;
+      try{
+        const task=it.t==="fix"?"Say the corrected version of a sentence that had a mistake.":it.t==="turn"?"Say this line of a dialogue from memory.":"Repeat this sentence.";
+        const x=await AI.explain({task,expected:plain(exp),said:a});
+        if(!L||L.items[L.i]!==it)return;
+        notes=Array.isArray(x.notes)?x.notes:null;
+        if(it.t==="fix")ok=!!(x.ok||x.alternativeOk);
+      }catch(e){if(!L||L.items[L.i]!==it)return;aiErr=e.message}
+      L.state="ask";
+    }
+    return result(ok,{answer:diffHtml(exp,r),score:r.score,said:a,override:true,rule:it.rule,say:plain(exp),who:it.t==="turn"?it.role:"ALEX",notes,aiErr});
   }
   if(it.t==="idea"||it.t==="own"){
     if(AI.on){
@@ -285,6 +300,8 @@ function result(ok,o){
     if(o.said!==undefined&&!ok)h+=`<p class="small">Você disse: ${esc(o.said||"(nada)")}</p>`;
     if(!ok||o.score<0.95)h+=`<p>${ok?"":"Resposta: "}${o.answer}</p>`;
     if(o.rule)h+=`<p class="small muted">${esc(o.rule)}</p>`;
+    if(o.notes&&o.notes.length)h+=`<ul>${o.notes.slice(0,2).map(t=>`<li>${esc(t)}</li>`).join("")}</ul>`;
+    if(o.aiErr)h+=`<p class="small muted">IA: ${esc(o.aiErr)}</p>`;
   }
   h+=`</div>`;
   const ovr=!ok&&o.override?`<button class="linkish" id="l-override">O reconhecimento errou, eu acertei</button>`:"";
@@ -445,6 +462,7 @@ $("fr-list").addEventListener("click",e=>{const b=e.target.closest(".say");if(b)
 
 // ================= Ajustes =================
 function renderSettings(){
+  $("app-ver").textContent="Versão "+APP_VERSION;
   $("set-key").value=S.settings.key||"";$("set-model").value=S.settings.model||"";
   $("set-rate").value=S.settings.rate||1;$("set-auto").checked=S.settings.autoListen!==false;$("set-micauto").checked=S.settings.micMode==="auto";$("set-rate-v").textContent=(+S.settings.rate||1).toFixed(1);
 }

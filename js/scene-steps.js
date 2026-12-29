@@ -49,7 +49,7 @@ function readAll(){
 const mineIn=(it,l)=>!!l[0]&&(it.role?l[0]===it.role:true);
 function renderRun(it){
   const s=sceneOf(L.w);
-  it.lines=s.lines;it._r={i:-1,ok:0,tot:0,tok:0};
+  it.lines=s.lines;it._r={i:-1,ok:0,tot:0,tok:0,log:{}};
   const who=it.role?`Você é ${it.role}, ${VIEW_NAME[it.own]}.`:it.own==="none"?"Recite a cena inteira sozinho, sem texto.":"Leia a cena inteira em voz alta, todos os papéis.";
   const other=it.role?(it.other==="full"?" A voz lê o outro personagem.":" A fala do outro só aparece em áudio."):"";
   $("l-body").innerHTML=`<div class="l-kind">${esc(s.title)} · cena</div><p class="l-q">${who}</p><p class="muted small">${other} Fale cada fala depois do sinal.</p><div class="feed" id="r-feed"></div>`;
@@ -125,6 +125,7 @@ function runListen(it){
 function runGrade(it,said){
   const R=it._r,l=it.lines[R.i];
   const th=TH[it.own]||0.7;const r=compare(l[1],said);
+  R.log[R.i]={expected:plain(l[1]),said,score:r.score};
   const el=$("rl-"+R.i);if(!el)return;
   if(r.score>=th){
     el.classList.add("ok");el.querySelector(".tx").innerHTML=fmt(l[1]);el.querySelector(".res").textContent="✓";
@@ -138,6 +139,25 @@ function runGrade(it,said){
 function runEnd(it){
   it._r.tok++;
   runFoot(it,"end");
+  runReview(it);
+}
+
+// Revisão da IA de todas as falas com diferença, numa chamada só.
+async function runReview(it){
+  const R=it._r,items=Object.values(R.log).filter(x=>x.score<0.999).slice(0,15);
+  if(!items.length)return;
+  const box=feedAdd(`<div class="box" id="r-review"><h2>Revisão das suas falas</h2><div id="r-rev-body"></div></div>`,"r-review");
+  const body=$("r-rev-body");
+  const show=notes=>{body.innerHTML=items.map((x,i)=>{const n=notes&&notes[i+1];return `<div class="rv"><div class="said">Você: ${esc(x.said||"(pulou)")}</div><div><b>${esc(x.expected)}</b></div>${n?`<div class="small">${esc(n)}</div>`:""}</div>`}).join("")};
+  if(!AI.on){show(null);body.insertAdjacentHTML("beforeend",`<p class="muted small">Com a chave do Gemini em Ajustes, a IA explica cada diferença.</p>`);return}
+  body.innerHTML=`<p><span class="spin"></span>A IA está revisando as suas falas…</p>`;
+  try{
+    const r=await AI.reviewRun(items);
+    if(!L||L.items[L.i]!==it)return;
+    const notes={};(r.lines||[]).forEach(x=>{if(x&&x.n)notes[x.n]=String(x.note||"")});
+    show(notes);
+    if(r.tip)body.insertAdjacentHTML("beforeend",`<p class="small"><b>Dica:</b> ${esc(String(r.tip))}</p>`);
+  }catch(e){if(!L||L.items[L.i]!==it)return;show(null);body.insertAdjacentHTML("beforeend",`<p class="muted small">IA: ${esc(e.message)}</p>`)}
 }
 
 // ---------- Eventos ----------
@@ -156,7 +176,7 @@ $("lesson").addEventListener("click",e=>{
   if(b.id==="r-mic"){R.started=true;return runListen(it)}
   if(b.id==="r-send"){const v=$("r-typed").value.trim();if(v){Speech.stopListen();runGrade(it,v)}return}
   if(b.id==="r-peek"){const el=document.querySelector(`#rl-${R.i} .tx`);if(el)el.innerHTML=fmt(it.lines[R.i][1]);return}
-  if(b.id==="r-skip"){Speech.stopListen();const el=$("rl-"+R.i);if(el){el.classList.add("skip");el.querySelector(".tx").innerHTML=fmt(it.lines[R.i][1])}R.started=true;return runNext(it)}
+  if(b.id==="r-skip"){Speech.stopListen();R.log[R.i]={expected:plain(it.lines[R.i][1]),said:"",score:0};const el=$("rl-"+R.i);if(el){el.classList.add("skip");el.querySelector(".tx").innerHTML=fmt(it.lines[R.i][1])}R.started=true;return runNext(it)}
   if(b.id==="r-replay"){const l=it.lines[R.i];Speech.stop();const tok=R.tok;Speech.speak(plain(l[1]),l[0]).then(()=>{if(alive(it,tok)){R.started=true;runNext(it)}});return}
   if(b.id==="r-skipo"){Speech.stop();R.started=true;return runNext(it)}
   if(b.id==="r-retry"){const el=$("rl-"+R.i);el.classList.remove("bad");el.querySelector(".tx").innerHTML=viewHtml(it.lines[R.i][1],it.own);runFoot(it,"ask");if(Speech.canListen)runListen(it);return}
